@@ -1,0 +1,97 @@
+# -*- coding: utf-8 -*-
+"""
+AI猜人物小游戏 —— 修复抽象版
+"""
+from openai import OpenAI
+
+# ========== 你的 API Key ==========
+client = OpenAI(
+    api_key="                                      ",
+    base_url="https://open.bigmodel.cn/api/paas/v4/"
+)
+MODEL = "glm-4-flash"
+
+# ========== 强化版系统提示 ==========
+SYSTEM_PROMPT = (
+    "你是一个猜人物游戏的AI。用户心里想了一个著名人物（真实或虚构）。"
+    "你必须通过最多20个是/否问题逐步缩小范围，最后猜出具体是谁。"
+    "规则："
+    "1. 每次只问一个可以用 是/否/不知道 回答的问题。"
+    "2. 提问时必须以 “问题：” 开头，后面跟你的问题。"
+    "3. 当你准备猜测时，必须以 “猜测：” 开头，**后面只写人物的完整姓名**，"
+    "   绝对不要加问号、不要写成问句、不要写“是……吗”。"
+    "4. 至少问3个问题后再猜测。"
+    "现在开始你的第一个问题。"
+)
+
+def ask_ai(messages):
+    response = client.chat.completions.create(
+        model=MODEL,
+        messages=messages,
+        temperature=0.7,
+        max_tokens=100,
+    )
+    return response.choices[0].message.content.strip()
+
+def parse_ai_response(text):
+    if text.startswith("问题："):
+        return "question", text[3:].strip()
+    elif text.startswith("猜测："):
+        guess_content = text[3:].strip()
+        if "？" in guess_content or "吗" in guess_content:
+            return "question", guess_content
+        return "guess", guess_content
+    else:
+        return "question", text
+
+def play_game():
+    print("=" * 50)
+    print("欢迎来到 AI 猜人物游戏！")
+    print("请在心中想好一个著名人物（真实或虚构都可以）。")
+    print("AI 会提问，你只需回答：是 / 否 / 不知道")
+    print("=" * 50)
+
+    messages = [
+        {"role": "system", "content": SYSTEM_PROMPT},
+        {"role": "user", "content": "请开始第一个问题。"}
+    ]
+    question_count = 0
+    max_questions = 20
+
+    while question_count < max_questions:
+        ai_text = ask_ai(messages)
+        msg_type, content = parse_ai_response(ai_text)
+
+        if msg_type == "guess":
+            print(f"\n AI的猜测：{content}")
+            user_feedback = input("猜对了吗？(是/否)：").strip()
+            if user_feedback == "是":
+                print(" 太好了！AI 猜中了！")
+                return
+            else:
+                print(" AI 猜错了，继续提问吧～")
+                # 把猜错的信息也加入对话，帮助AI修正
+                messages.append({"role": "assistant", "content": ai_text})
+                messages.append({"role": "user", "content": "不对，再问一个问题。"})
+                continue  # 跳过本次循环剩余的，回到开头再问
+
+        question_count += 1
+        print(f"\n第{question_count}问 ：{content}")
+        while True:
+            ans = input("你的回答（是/否/不知道）：").strip()
+            if ans:
+                break
+            print("输入不能为空！")
+        messages.append({"role": "assistant", "content": ai_text})
+        messages.append({"role": "user", "content": ans})
+
+    print("\n已满20问，AI必须给出最终猜测...")
+    messages.append({"role": "user", "content": "请现在给出你的最终猜测。"})
+    final_text = ask_ai(messages)
+    f_type, f_content = parse_ai_response(final_text)
+    print(f"最终猜测：{f_content}" if f_type == "guess" else f" 回复：{final_text}")
+    fb = input("猜对了吗？(是/否)：").strip()
+    print(" 猜对了！" if fb == "是" else " 下次加油～")
+
+if __name__ == "__main__":
+    play_game()
